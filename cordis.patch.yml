@@ -1,0 +1,7 @@
+# dsh-agy-help bundle patch: one host-only row. Watches the session event
+# feed for dsh-rewind markers, drops + deletes the matching agy CLI
+# conversations, and serves the agy assistant settings page and the
+# copy-conversation-history action over HTTP.
+- insert:
+    - id: dsh-agy-help
+      name: 'dsh-agy-help'

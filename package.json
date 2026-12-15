@@ -1,0 +1,64 @@
+{
+  "name": "dsh-agy-help",
+  "version": "0.2.1",
+  "description": "Companion for dsh-agy-link: rewinds and deletes Google Antigravity (agy CLI) conversations together with dsh-rewind, and adds an agy assistant settings page (per-workspace conversation history + deletion) plus a copy-conversation-history action for every dsh session.",
+  "type": "module",
+  "license": "MIT",
+  "author": "qingpingwan",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qingpingwan/dsh-agy-help.git"
+  },
+  "homepage": "https://github.com/qingpingwan/dsh-agy-help#readme",
+  "bugs": {
+    "url": "https://github.com/qingpingwan/dsh-agy-help/issues"
+  },
+  "icon": "./assets/icon.svg",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "antigravity",
+    "agy",
+    "rewind"
+  ],
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./assets/icon.svg",
+    "./icon.svg": "./assets/icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-context-menu"
+      ]
+    }
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale",
+    "assets",
+    "README.md",
+    "README.zh.md",
+    "LICENSE",
+    "test"
+  ],
+  "scripts": {
+    "test": "node --test test/plugin.test.mjs"
+  },
+  "engines": {
+    "node": ">=24.0.0",
+    "dsh": "*"
+  }
+}

@@ -1,0 +1,1 @@
+{"meta": {"title": "Agy Assistant", "description": "Deletes agy CLI conversation stores together with dsh-rewind rollbacks; adds a settings page listing every agy conversation grouped by workspace with cleanup actions; and gives every dsh session a copy-conversation-history context-menu action."}}
