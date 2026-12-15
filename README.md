@@ -89,18 +89,23 @@ readable in both light and dark mode.
 ### 3. "复制对话历史" context-menu action (client)
 Every DSH session header / session row gets a right-click **复制对话历史**
 action. It renders the session transcript into a portable prompt, ready to
-paste into any other agent as reference context. Two copy modes
+paste into any other agent as reference context. Three copy modes
 (`copyMode`):
 
-- **text** — copies the full transcript text to the clipboard (subject to the
-  length caps unless `copyNoTruncate` is on).
-- **file** — saves the transcript to a Markdown file (never truncated) under
-  `copySaveDir` (default `~/.dsh/agy-help/transcripts/`) and copies the **file
-  path** to the clipboard, so even huge sessions can be handed to another agent
-  as a file reference without any truncation.
+- **text** — copies the full transcript text to the clipboard.
+- **file** — saves the transcript to a Markdown file under `copySaveDir`
+  (default `~/.dsh/agy-help/transcripts/`) and copies the **file path** to the
+  clipboard, so even huge sessions can be handed to another agent as a file
+  reference.
+- **auto** — picks file when the rendered transcript exceeds
+  `copyAutoThresholdChars` characters, otherwise text.
+
+**Nothing is ever truncated** — in any mode, every block and the whole
+transcript are copied in full.
 
 The render:
-- prepends a short instruction + a ```` ```conversation-history ```` fence with
+- prepends a configurable preamble (`copyPreamble`, default: "以下是另一个 AI
+  编码代理会话的完整对话历史…") + a ```` ```conversation-history ```` fence with
   `session:` / `title:` / `workspace:` metadata,
 - emits `[user]`, `<thinking>…</thinking>` (optional via `copyIncludeThinking`),
   `[assistant]`, `[tool-call]` (pretty-printed JSON args) and `[tool-result]`
@@ -108,9 +113,7 @@ The render:
 - **shadows rewound events** using each rewind marker's `sourceEventSeqs`
   (accepting both the hot flat-number form and the cold range-encoded
   `[start,end]` form), and renders an explicit `[rewind]` divider,
-- closes with ```` ```end-of-history ```` and a follow-up instruction,
-- clips per-block and to an overall `copyMaxChars` budget — bypassed entirely
-  by `copyNoTruncate` (text mode) or file mode.
+- closes with ```` ```end-of-history ```` and a follow-up instruction.
 
 It reads the live session when present (`session.snapshotEvents()`), otherwise
 falls back to a cold read of the on-disk JSONL/zstd session log.
@@ -125,12 +128,12 @@ Stored at `~/.dsh/agy-help/settings.json`; editable from the settings page.
 | `orphanCleanupOnStart` | `false` | On startup, delete orphan stores (saved conversations no longer bound to any session). |
 | `listTimeoutMs` | `20000` | Timeout for `agy conversations list` (2000–120000). |
 | `deleteTimeoutMs` | `30000` | Timeout for `agy conversations clean` (2000–300000). |
-| `copyMode` | `'text'` | `text` copies the transcript text; `file` saves it to a file and copies the path. |
-| `copySaveDir` | `''` | File-mode save directory; empty = `~/.dsh/agy-help/transcripts/`. |
-| `copyNoTruncate` | `false` | Text mode ignores all length caps and copies everything. |
+| `copyMode` | `'text'` | `text` copies the transcript text; `file` saves it to a file and copies the path; `auto` uses a file above `copyAutoThresholdChars`, else text. |
+| `copySaveDir` | `''` | File/auto-mode save directory; empty = `~/.dsh/agy-help/transcripts/`. |
+| `copyAutoThresholdChars` | `100000` | Auto-mode threshold (1000–100000000): longer transcripts go to a file. |
 | `copyIncludeToolCalls` | `true` | Include `[tool-call]` / `[tool-result]` records. |
 | `copyIncludeThinking` | `true` | Include `<thinking>` blocks in the copied transcript. |
-| `copyMaxChars` | `400000` | Overall character budget (10000–8000000); ignored in file mode or with `copyNoTruncate`. |
+| `copyPreamble` | default sentence | The sentence prepended to every copied transcript; blank falls back to the default. |
 | `agyHomeOverride` | `''` | Force a specific antigravity-cli data root. |
 | `agyBinOverride` | `''` | Force a specific `agy` binary path. |
 
@@ -141,7 +144,7 @@ Stored at `~/.dsh/agy-help/settings.json`; editable from the settings page.
 | GET | `/api/dsh-agy-help/v1/state` | Settings + workspace-grouped conversations + orphans + `defaultCopyDir`. |
 | POST | `/api/dsh-agy-help/v1/settings` | Persist coerced settings. |
 | POST | `/api/dsh-agy-help/v1/delete` | Delete conversations by `{ids:[…]}` (prunes bindings/forks first). |
-| POST | `/api/dsh-agy-help/v1/copy` | `{sessionId}` → `{mode:'text',text}` or `{mode:'file',path}` per `copyMode`. |
+| POST | `/api/dsh-agy-help/v1/copy` | `{sessionId}` → `{mode:'text',text,chars}` or `{mode:'file',path,chars}` per `copyMode` (auto switches on `copyAutoThresholdChars`). |
 | GET | `/api/dsh-agy-help/v1/transcript?sessionId=…` | Rendered transcript prompt (text/plain), honors copy settings. |
 
 ## Install from a local checkout (development)

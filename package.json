@@ -1,7 +1,7 @@
 {
   "name": "dsh-agy-help",
-  "version": "0.3.0",
-  "description": "Companion for dsh-agy-link: rewinds and deletes Google Antigravity (agy CLI) conversations together with dsh-rewind, and adds a two-tab agy assistant page (settings + per-workspace conversation history with deletion) plus a copy-conversation-history action for every dsh session (text or file mode).",
+  "version": "0.4.0",
+  "description": "Companion for dsh-agy-link: rewinds and deletes Google Antigravity (agy CLI) conversations together with dsh-rewind, and adds a two-tab agy assistant page (settings + per-workspace conversation history with deletion) plus a copy-conversation-history action for every dsh session (text / file / auto mode, never truncated, customizable preamble).",
   "type": "module",
   "license": "MIT",
   "author": "qingpingwan",
