@@ -562,6 +562,10 @@ const DEFAULTS = Object.freeze({
   orphanCleanupOnStart: false,
   listTimeoutMs: 20000,
   deleteTimeoutMs: 30000,
+  copyMode: 'text',
+  copySaveDir: '',
+  copyNoTruncate: false,
+  copyIncludeToolCalls: true,
   copyIncludeThinking: true,
   copyMaxChars: 400000,
   agyHomeOverride: '',
@@ -575,6 +579,10 @@ function coerceSettings(raw) {
     if (typeof raw.orphanCleanupOnStart === 'boolean') out.orphanCleanupOnStart = raw.orphanCleanupOnStart;
     if (Number.isFinite(raw.listTimeoutMs)) out.listTimeoutMs = Math.max(2000, Math.min(120000, Math.trunc(raw.listTimeoutMs)));
     if (Number.isFinite(raw.deleteTimeoutMs)) out.deleteTimeoutMs = Math.max(2000, Math.min(300000, Math.trunc(raw.deleteTimeoutMs)));
+    if (raw.copyMode === 'text' || raw.copyMode === 'file') out.copyMode = raw.copyMode;
+    if (typeof raw.copySaveDir === 'string') out.copySaveDir = raw.copySaveDir.trim();
+    if (typeof raw.copyNoTruncate === 'boolean') out.copyNoTruncate = raw.copyNoTruncate;
+    if (typeof raw.copyIncludeToolCalls === 'boolean') out.copyIncludeToolCalls = raw.copyIncludeToolCalls;
     if (typeof raw.copyIncludeThinking === 'boolean') out.copyIncludeThinking = raw.copyIncludeThinking;
     if (Number.isFinite(raw.copyMaxChars)) out.copyMaxChars = Math.max(10000, Math.min(8000000, Math.trunc(raw.copyMaxChars)));
     if (typeof raw.agyHomeOverride === 'string') out.agyHomeOverride = raw.agyHomeOverride.trim();
@@ -697,7 +705,7 @@ function sessionTitleOf(events) {
  * Render dsh session events into a portable prompt.
  * @param events - readonly SessionEvent[] or cold JSONL records.
  * @param meta - { sessionId, title, cwd }.
- * @param opts - { includeThinking, maxChars }.
+ * @param opts - { includeThinking, includeToolCalls, noTruncate, maxChars }.
  * @returns prompt text.
  *
  * Rewind shadowing: each `dsh-rewind` marker carries `sourceEventSeqs`
@@ -708,7 +716,10 @@ function sessionTitleOf(events) {
  */
 export function renderTranscript(events, meta, opts) {
   const includeThinking = opts?.includeThinking !== false;
+  const includeToolCalls = opts?.includeToolCalls !== false;
+  const noTruncate = opts?.noTruncate === true;
   const maxChars = Number.isFinite(opts?.maxChars) ? opts.maxChars : DEFAULTS.copyMaxChars;
+  const cut = (text, limit) => (noTruncate ? text : clip(text, limit));
   const all = events ?? [];
 
   const shadowed = new Set();
@@ -749,7 +760,7 @@ export function renderTranscript(events, meta, opts) {
       if (kind !== undefined && kind !== 'user') continue; // synthetic/injected context
       const text = contentText(data?.content).trim();
       if (!text) continue;
-      lines.push(`[user] ${clip(text, 20000)}`);
+      lines.push(`[user] ${cut(text, 20000)}`);
       lines.push('');
     } else if (type === 'assistant/message') {
       if (surfaceOp !== undefined && surfaceOp !== 'append') continue;
@@ -759,24 +770,26 @@ export function renderTranscript(events, meta, opts) {
         if (!block || typeof block !== 'object') continue;
         if (block.type === 'reasoning') {
           if (includeThinking && typeof block.text === 'string' && block.text.trim()) {
-            lines.push('<thinking>', clip(block.text.trim(), 12000), '</thinking>', '');
+            lines.push('<thinking>', cut(block.text.trim(), 12000), '</thinking>', '');
           }
         } else if (block.type === 'tool-call') {
           const name = typeof block.name === 'string' ? block.name : 'tool';
           const id = String(block.id ?? '');
           if (id) callNames.set(id, name);
+          if (!includeToolCalls) continue;
           lines.push(`[tool-call] ${name}`);
           const args = prettyArgs(block.arguments);
-          if (args) lines.push('```json', clip(args, 4000), '```');
+          if (args) lines.push('```json', cut(args, 4000), '```');
           lines.push('');
         } else if (block.type === 'text') {
           if (typeof block.text === 'string' && block.text.trim()) {
-            lines.push(`[assistant] ${clip(block.text.trim(), 40000)}`);
+            lines.push(`[assistant] ${cut(block.text.trim(), 40000)}`);
             lines.push('');
           }
         }
       }
     } else if (type === 'tool/result') {
+      if (!includeToolCalls) continue;
       if (surfaceOp !== undefined && surfaceOp !== 'append') continue;
       const message = data?.message;
       const callId = String(message?.toolCallId ?? '');
@@ -787,10 +800,10 @@ export function renderTranscript(events, meta, opts) {
       const reason = typeof data?.error?.reason === 'string' ? data.error.reason : '';
       if (isError || reason) {
         lines.push(`${label} (error${reason ? `: ${reason}` : ''})`);
-        if (text) lines.push('```', clip(text, 4000), '```');
+        if (text) lines.push('```', cut(text, 4000), '```');
       } else if (text) {
         lines.push(label);
-        lines.push('```', clip(text, 6000), '```');
+        lines.push('```', cut(text, 6000), '```');
       } else {
         lines.push(`${label} (no textual output)`);
       }
@@ -801,7 +814,7 @@ export function renderTranscript(events, meta, opts) {
   lines.push('```end-of-history```');
   lines.push('');
   lines.push('以上是全部对话历史。请基于它继续协助我。');
-  return clip(lines.join('\n'), maxChars);
+  return cut(lines.join('\n'), maxChars);
 }
 
 /* ------------------------------------------------------------------ */
@@ -964,6 +977,9 @@ export function apply(ctx) {
   });
   const plainText = (value, status = 200) => new Response(value, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 
+  // Default transcript-file directory (file copy mode with no custom dir).
+  const defaultCopyDir = () => join(stateDir(), 'agy-help', 'transcripts');
+
   const buildState = async () => {
     const { home, homes, bin, settings } = agyEnv();
     const dir = stateDir();
@@ -1010,6 +1026,7 @@ export function apply(ctx) {
     return {
       settings,
       defaults: DEFAULTS,
+      defaultCopyDir: defaultCopyDir(),
       agyHome: home,
       agyHomes: homes,
       agyBin: bin,
@@ -1023,7 +1040,7 @@ export function apply(ctx) {
     };
   };
 
-  const buildTranscript = (sessionId) => {
+  const buildTranscript = (sessionId, overrides = {}) => {
     const settings = readSettings();
     let events = null;
     let cwd = '';
@@ -1045,8 +1062,24 @@ export function apply(ctx) {
     if (!events || events.length === 0) return null;
     return renderTranscript(events, { sessionId, cwd }, {
       includeThinking: settings.copyIncludeThinking,
+      includeToolCalls: settings.copyIncludeToolCalls,
+      noTruncate: settings.copyNoTruncate || overrides.noTruncate === true,
       maxChars: settings.copyMaxChars,
     });
+  };
+
+  // File copy mode: write the FULL transcript (never truncated) to disk and
+  // hand back the path instead of the text, so huge sessions never need to fit
+  // in the clipboard. Returns the absolute path; throws on write failure.
+  const saveTranscriptFile = (sessionId, text) => {
+    const settings = readSettings();
+    const dir = settings.copySaveDir ? resolve(settings.copySaveDir) : defaultCopyDir();
+    mkdirSync(dir, { recursive: true });
+    const safeId = String(sessionId).replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 80) || 'session';
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const path = join(dir, `${safeId}-${stamp}.md`);
+    writeFileSync(path, text, 'utf8');
+    return path;
   };
 
   ctx.inject(['connection'], (scope) => {
@@ -1112,6 +1145,27 @@ export function apply(ctx) {
       const prompt = buildTranscript(sessionId);
       if (prompt === null) return plainText(`no transcript found for session ${sessionId}`, 404);
       return plainText(prompt);
+    });
+
+    // Copy entry point: honors copyMode — text returns the prompt body, file
+    // saves the untruncated transcript and returns its path for the clipboard.
+    registerRoute('/api/dsh-agy-help/v1/copy', ['POST'], async (request) => {
+      let raw = {};
+      try { raw = await request.json(); } catch { /* empty */ }
+      const sessionId = typeof raw?.sessionId === 'string' ? raw.sessionId.trim() : '';
+      if (!sessionId) return json({ error: 'missing sessionId' }, 400);
+      const settings = readSettings();
+      const fileMode = settings.copyMode === 'file';
+      const text = buildTranscript(sessionId, fileMode ? { noTruncate: true } : {});
+      if (text === null) return json({ error: `no transcript found for session ${sessionId}` }, 404);
+      if (!fileMode) return json({ mode: 'text', text });
+      try {
+        const path = saveTranscriptFile(sessionId, text);
+        return json({ mode: 'file', path });
+      } catch (e) {
+        warn(`transcript file write failed for ${sessionId}: ${e?.message ?? e}`);
+        return json({ error: `failed to save transcript file: ${e?.message ?? e}` }, 500);
+      }
     });
   });
 

@@ -69,25 +69,40 @@ agy 对话存储会在磁盘上无限堆积。
   DSH 表面喂给它。
 
 ### 2. 「Agy 助手」设置页（Client）
-设置中的独立分区，**按工作区目录分组列出所有已保存的 agy 对话**：
-- 单条删除与勾选批量删除，
-- **孤儿**清理条：不再绑定任何 DSH 会话的存储可一键删除，
-- 已绑定 / 已锁定徽章、工作区过滤、手动刷新，
-- 下方全部插件设置项。
+页面顶部有**两个标签页**，可切换：
+
+- **设置** —— 下方全部插件设置项（含复制选项）。
+- **对话历史** —— **按工作区目录分组列出所有已保存的 agy 对话**：
+  - 单条删除与勾选批量删除，
+  - **孤儿**清理条：不再绑定任何 DSH 会话的存储可一键删除，
+  - 已绑定 / 已锁定徽章、工作区过滤、手动刷新。
+
+所有按钮颜色均遵循官方设计令牌，浅色与深色模式下均可正常阅读。
 
 ### 3. 「复制对话历史」右键操作（Client）
 每个 DSH 会话（会话行 + 会话头部）的右键菜单都有 **复制对话历史**。
-它把会话转录渲染成一段可移植的 prompt 并复制到剪贴板，可直接粘贴给
-任何其它 agent 作为参考上下文。渲染格式：
+它把会话转录渲染成一段可移植的 prompt，可直接交给任何其它 agent 作为
+参考上下文。有两种复制方式（`copyMode`）：
+
+- **文本（text）** —— 把完整转录文本复制到剪贴板（除非开启
+  `copyNoTruncate`，否则受长度上限约束）。
+- **文件（file）** —— 把转录保存为一个 Markdown 文件（**永不截断**），
+  存到 `copySaveDir`（默认 `~/.dsh/agy-help/transcripts/`），并把**文件
+  路径**复制到剪贴板；这样即使是超大会话，也能以文件引用的形式交给其它
+  agent，完全不必担心文本截断。
+
+渲染格式：
 - 开头是一段简短说明 + ```` ```conversation-history ```` 围栏，内含
   `session:` / `title:` / `workspace:` 元数据，
-- 依次输出 `[user]`、`<thinking>…</thinking>`（可选）、`[assistant]`、
-  `[tool-call]`（格式化 JSON 参数）、`[tool-result]` 记录，
+- 依次输出 `[user]`、`<thinking>…</thinking>`（可用 `copyIncludeThinking`
+  开关）、`[assistant]`、`[tool-call]`（格式化 JSON 参数）、`[tool-result]`
+  记录（可用 `copyIncludeToolCalls` 开关），
 - 依据每个回退标记的 `sourceEventSeqs` **遮蔽被回退的事件**（同时支持
   热路径的平铺数字与冷读的 `[start,end]` 区间编码），并渲染显式的
   `[rewind]` 分隔行，
 - 以 ```` ```end-of-history ```` 与后续使用说明收尾，
-- 按块与整体 `copyMaxChars` 预算截断。
+- 按块与整体 `copyMaxChars` 预算截断 —— 开启 `copyNoTruncate`（文本模式）
+  或文件模式时完全跳过截断。
 
 优先读取活动会话（`session.snapshotEvents()`），否则冷读磁盘上的
 JSONL/zstd 会话日志。
@@ -102,8 +117,12 @@ JSONL/zstd 会话日志。
 | `orphanCleanupOnStart` | `false` | 启动时删除孤儿存储（不再绑定任何会话的已保存对话）。 |
 | `listTimeoutMs` | `20000` | `agy conversations list` 超时（2000–120000）。 |
 | `deleteTimeoutMs` | `30000` | `agy conversations clean` 超时（2000–300000）。 |
+| `copyMode` | `'text'` | `text` 复制转录文本；`file` 保存为文件并复制文件路径。 |
+| `copySaveDir` | `''` | 文件模式的保存目录；留空 = `~/.dsh/agy-help/transcripts/`。 |
+| `copyNoTruncate` | `false` | 文本模式忽略所有长度上限，复制全部内容。 |
+| `copyIncludeToolCalls` | `true` | 包含 `[tool-call]` / `[tool-result]` 记录。 |
 | `copyIncludeThinking` | `true` | 复制的转录中包含 `<thinking>` 块。 |
-| `copyMaxChars` | `400000` | 复制转录的整体字符预算（10000–8000000）。 |
+| `copyMaxChars` | `400000` | 整体字符预算（10000–8000000）；文件模式或开启 `copyNoTruncate` 时忽略。 |
 | `agyHomeOverride` | `''` | 强制指定 antigravity-cli 数据根目录。 |
 | `agyBinOverride` | `''` | 强制指定 `agy` 可执行文件路径。 |
 
@@ -111,10 +130,11 @@ JSONL/zstd 会话日志。
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| GET | `/api/dsh-agy-help/v1/state` | 设置 + 按工作区分组的对话 + 孤儿列表。 |
+| GET | `/api/dsh-agy-help/v1/state` | 设置 + 按工作区分组的对话 + 孤儿列表 + `defaultCopyDir`。 |
 | POST | `/api/dsh-agy-help/v1/settings` | 持久化（钳制后的）设置。 |
 | POST | `/api/dsh-agy-help/v1/delete` | 按 `{ids:[…]}` 删除对话（先修剪绑定/分叉）。 |
-| GET | `/api/dsh-agy-help/v1/transcript?sessionId=…` | 渲染后的转录 prompt（text/plain）。 |
+| POST | `/api/dsh-agy-help/v1/copy` | `{sessionId}` → 按 `copyMode` 返回 `{mode:'text',text}` 或 `{mode:'file',path}`。 |
+| GET | `/api/dsh-agy-help/v1/transcript?sessionId=…` | 渲染后的转录 prompt（text/plain），遵循复制设置。 |
 
 ## 本地开发安装
 

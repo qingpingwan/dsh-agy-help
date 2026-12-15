@@ -6,10 +6,14 @@
  *     `contextMenu.icon` keyed seat, `plugins.bundle.config` seat.
  *
  * Surfaces:
- *   1. Settings → "Agy 助手" page: plugin settings + every saved agy CLI
- *      conversation grouped by workspace directory, with delete actions.
+ *   1. Settings → "Agy 助手" page with two tabs:
+ *      - 设置: plugin settings (rewind sync, copy options, timeouts, paths).
+ *      - 对话历史: every saved agy CLI conversation grouped by workspace
+ *        directory, with delete actions.
  *   2. Session context menu (row + header): "复制对话历史" — copies a
- *      prompt-wrapped transcript of the DSH session to the clipboard.
+ *      prompt-wrapped transcript of the DSH session to the clipboard, either
+ *      as plain text or (file mode) as a saved transcript file whose path is
+ *      copied instead.
  */
 window.__ModuleLoader__.load({
   id: "dsh-agy-help",
@@ -53,10 +57,22 @@ window.__ModuleLoader__.load({
       "settings.orphanCleanupOnStart.label": "启动时清理未绑定对话",
       "settings.orphanCleanupOnStart.desc": "DSH 启动后自动删除所有未绑定到任何会话的 agy 对话存储。谨慎开启。",
       "settings.copy": "复制对话历史",
+      "settings.copyMode.label": "复制方式",
+      "settings.copyMode.desc": "文本：直接复制完整对话文本。文件：先把对话历史保存为文件（不截断），再复制文件路径，方便其它代理直接读取。",
+      "settings.copyMode.text": "文本",
+      "settings.copyMode.file": "文件",
+      "settings.copySaveDir.label": "对话文件保存目录",
+      "settings.copySaveDir.desc": "文件模式下对话历史文件的保存位置。留空则使用默认目录（下方显示）。",
+      "settings.copySaveDir.placeholder": "例如 C:\\Users\\me\\Documents\\agy-history",
+      "settings.copySaveDir.default": "默认目录：{value}",
+      "settings.copyNoTruncate.label": "文本不截断",
+      "settings.copyNoTruncate.desc": "文本模式下忽略长度上限，完整复制对话历史（含各段落）。超长会话可能占用较多剪贴板与上下文。",
+      "settings.copyIncludeToolCalls.label": "包含工具调用",
+      "settings.copyIncludeToolCalls.desc": "复制的对话历史中保留工具调用（[tool-call]）与工具结果（[tool-result]）记录。",
       "settings.copyIncludeThinking.label": "包含思考过程",
       "settings.copyIncludeThinking.desc": "复制的对话历史中保留 <thinking> 段落。",
       "settings.copyMaxChars.label": "复制长度上限（字符）",
-      "settings.copyMaxChars.desc": "范围 10000–8000000，超长内容会被截断并标注。",
+      "settings.copyMaxChars.desc": "范围 10000–8000000，超长内容会被截断并标注。开启“文本不截断”或使用文件模式时无效。",
       "settings.timeouts": "超时",
       "settings.listTimeoutMs.label": "列出对话超时（毫秒）",
       "settings.listTimeoutMs.desc": "范围 2000–120000。",
@@ -75,6 +91,9 @@ window.__ModuleLoader__.load({
       "settings.saveFailed": "保存失败：{msg}",
       "settings.reset": "恢复默认",
       "conv.title": "对话历史",
+      "conv.tab": "对话历史",
+      "settings.tab": "设置",
+      "tabs.label": "Agy 助手页面切换",
       "conv.subtitle": "按工作区目录分组；勾选后可批量删除。使用中的会话无法删除。",
       "conv.filter": "筛选标题 / 工作区 / ID…",
       "conv.empty": "没有保存的 agy 对话。",
@@ -104,6 +123,7 @@ window.__ModuleLoader__.load({
       "conv.count": "{n} 个",
       "menu.copyHistory": "复制对话历史",
       "menu.copied": "对话历史已复制到剪贴板",
+      "menu.copiedFile": "对话历史已保存为文件，文件路径已复制到剪贴板",
       "menu.copyFailed": "复制对话历史失败",
       "menu.empty": "该会话没有可复制的对话历史",
       "menu.clipboardUnavailable": "当前浏览器不允许访问剪贴板",
@@ -128,10 +148,22 @@ window.__ModuleLoader__.load({
       "settings.orphanCleanupOnStart.label": "Clean unbound conversations on start",
       "settings.orphanCleanupOnStart.desc": "On DSH startup, delete every agy conversation store no longer bound to a session. Use with care.",
       "settings.copy": "Copy conversation history",
+      "settings.copyMode.label": "Copy as",
+      "settings.copyMode.desc": "Text: copy the full transcript text. File: save the transcript to a file first (never truncated), then copy its path so other agents can read it directly.",
+      "settings.copyMode.text": "Text",
+      "settings.copyMode.file": "File",
+      "settings.copySaveDir.label": "Transcript file save directory",
+      "settings.copySaveDir.desc": "Where file mode saves transcripts. Leave empty to use the default directory shown below.",
+      "settings.copySaveDir.placeholder": "e.g. C:\\Users\\me\\Documents\\agy-history",
+      "settings.copySaveDir.default": "Default directory: {value}",
+      "settings.copyNoTruncate.label": "Never truncate text",
+      "settings.copyNoTruncate.desc": "In text mode, ignore the length cap and copy the full transcript (every section). Very long sessions may consume more clipboard and context space.",
+      "settings.copyIncludeToolCalls.label": "Include tool calls",
+      "settings.copyIncludeToolCalls.desc": "Keep tool-call ([tool-call]) and tool-result ([tool-result]) records in the copied transcript.",
       "settings.copyIncludeThinking.label": "Include thinking blocks",
       "settings.copyIncludeThinking.desc": "Keep <thinking> sections in the copied transcript.",
       "settings.copyMaxChars.label": "Copy length cap (chars)",
-      "settings.copyMaxChars.desc": "Range 10000–8000000; longer content is truncated and marked.",
+      "settings.copyMaxChars.desc": "Range 10000–8000000; longer content is truncated and marked. Ignored when \"Never truncate text\" is on or in file mode.",
       "settings.timeouts": "Timeouts",
       "settings.listTimeoutMs.label": "List timeout (ms)",
       "settings.listTimeoutMs.desc": "Range 2000–120000.",
@@ -150,6 +182,9 @@ window.__ModuleLoader__.load({
       "settings.saveFailed": "Save failed: {msg}",
       "settings.reset": "Reset to defaults",
       "conv.title": "Conversation history",
+      "conv.tab": "History",
+      "settings.tab": "Settings",
+      "tabs.label": "Agy Assistant page tabs",
       "conv.subtitle": "Grouped by workspace directory; select rows to delete in bulk. Conversations in use cannot be deleted.",
       "conv.filter": "Filter by title / workspace / id…",
       "conv.empty": "No saved agy conversations.",
@@ -179,6 +214,7 @@ window.__ModuleLoader__.load({
       "conv.count": "{n}",
       "menu.copyHistory": "Copy conversation history",
       "menu.copied": "Conversation history copied to clipboard",
+      "menu.copiedFile": "Conversation history saved to a file; its path was copied to the clipboard",
       "menu.copyFailed": "Could not copy the conversation history",
       "menu.empty": "This session has no copyable history",
       "menu.clipboardUnavailable": "The browser denied clipboard access",
@@ -290,8 +326,15 @@ window.__ModuleLoader__.load({
       badgeWarn: { background: "var(--dsw-alias-state-warn-tertiary)", color: "var(--dsw-alias-state-warn-primary)" },
       badgeIdle: { background: "var(--dsw-alias-bg-layer-2)", color: "var(--dsw-alias-label-secondary)", border: "1px solid var(--dsw-alias-border-l1)" },
       btn: { display: "inline-flex", alignItems: "center", gap: "5px", padding: "4px 12px", borderRadius: "var(--dsw-radius-md)", border: "1px solid var(--dsw-alias-border-l2)", background: "var(--dsw-alias-bg-layer-2)", color: "var(--dsw-alias-label-primary)", fontSize: "12px", cursor: "pointer", whiteSpace: "nowrap" },
-      btnDanger: { display: "inline-flex", alignItems: "center", gap: "5px", padding: "4px 12px", borderRadius: "var(--dsw-radius-md)", border: "1px solid var(--dsw-alias-state-error-primary)", background: "var(--dsw-alias-state-error-secondary)", color: "var(--dsw-alias-state-error-primary)", fontSize: "12px", cursor: "pointer", whiteSpace: "nowrap" },
-      btnPrimary: { display: "inline-flex", alignItems: "center", gap: "5px", padding: "5px 14px", borderRadius: "var(--dsw-radius-md)", border: "1px solid transparent", background: "var(--dsw-alias-button-primary-fill)", color: "var(--dsw-alias-label-on-color)", fontSize: "12px", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" },
+      // Danger buttons follow the official outline-danger pattern (see
+      // dsh-client-ui-plugin-manager): error-colored text on a faint error
+      // wash. state-error-secondary is NOT a safe background — in dark mode
+      // it equals state-error-primary, which made red-on-red text invisible.
+      btnDanger: { display: "inline-flex", alignItems: "center", gap: "5px", padding: "4px 12px", borderRadius: "var(--dsw-radius-md)", border: "1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent)", background: "color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent)", color: "var(--dsw-alias-state-error-primary)", fontSize: "12px", cursor: "pointer", whiteSpace: "nowrap" },
+      // Primary buttons use label-primary-foreground (the designed inverse of
+      // button-primary-fill): label-on-color stays white in BOTH themes, while
+      // the fill flips to near-white in dark mode — white-on-white was invisible.
+      btnPrimary: { display: "inline-flex", alignItems: "center", gap: "5px", padding: "5px 14px", borderRadius: "var(--dsw-radius-md)", border: "1px solid transparent", background: "var(--dsw-alias-button-primary-fill)", color: "var(--dsw-alias-label-primary-foreground)", fontSize: "12px", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" },
       btnDisabled: { opacity: 0.45, cursor: "default" },
       iconBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "26px", height: "26px", borderRadius: "var(--dsw-radius-sm)", border: "1px solid transparent", background: "transparent", color: "var(--dsw-alias-label-tertiary)", cursor: "pointer" },
       input: { background: "var(--dsw-alias-bg-layer-1)", border: "1px solid var(--dsw-alias-border-l2)", borderRadius: "var(--dsw-radius-sm)", padding: "4px 8px", color: "var(--dsw-alias-label-primary)", fontSize: "12px", fontFamily: "inherit", outline: "none", minWidth: 0 },
@@ -303,11 +346,36 @@ window.__ModuleLoader__.load({
       rowTitle: { fontSize: "13px", color: "var(--dsw-alias-label-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
       workspaceRow: { display: "flex", alignItems: "center", gap: "8px", padding: "8px 4px 4px", flexWrap: "wrap" },
       confirmBar: { position: "sticky", bottom: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", padding: "10px 14px", borderRadius: "var(--dsw-radius-md)", border: "1px solid var(--dsw-alias-state-warn-primary)", background: "var(--dsw-alias-bg-layer-3)", boxShadow: "var(--dsw-shadow-lv2)" },
-      notice: (kind) => ({
-        padding: "7px 12px", borderRadius: "var(--dsw-radius-md)", fontSize: "12px",
-        border: "1px solid " + (kind === "error" ? "var(--dsw-alias-state-error-primary)" : kind === "warn" ? "var(--dsw-alias-state-warn-primary)" : "var(--dsw-alias-state-success-primary)"),
-        background: kind === "error" ? "var(--dsw-alias-state-error-secondary)" : kind === "warn" ? "var(--dsw-alias-state-warn-secondary)" : "var(--dsw-alias-state-success-secondary)",
-        color: kind === "error" ? "var(--dsw-alias-state-error-primary)" : kind === "warn" ? "var(--dsw-alias-state-warn-label)" : "var(--dsw-alias-state-success-primary)",
+      notice: (kind) => {
+        // Tertiary state tokens are the designed tinted backgrounds (light:
+        // *-100, dark: *-900). error has no tertiary token, so mix one. The
+        // old *-secondary backgrounds equalled the text color in dark mode.
+        const tone = kind === "error" ? "var(--dsw-alias-state-error-primary)"
+          : kind === "warn" ? "var(--dsw-alias-state-warn-primary)"
+          : "var(--dsw-alias-state-success-primary)";
+        const bg = kind === "error" ? "color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent)"
+          : kind === "warn" ? "var(--dsw-alias-state-warn-tertiary)"
+          : "var(--dsw-alias-state-success-tertiary)";
+        return {
+          padding: "7px 12px", borderRadius: "var(--dsw-radius-md)", fontSize: "12px",
+          border: "1px solid color-mix(in srgb, " + tone + " 35%, transparent)",
+          background: bg,
+          color: tone,
+        };
+      },
+      tabBar: { display: "flex", gap: "4px", padding: "4px", borderRadius: "var(--dsw-radius-md)", background: "var(--dsw-alias-bg-layer-2)", border: "1px solid var(--dsw-alias-border-l1)", alignSelf: "flex-start" },
+      tab: (active) => ({
+        padding: "5px 16px", borderRadius: "var(--dsw-radius-sm)", border: "1px solid transparent",
+        background: active ? "var(--dsw-alias-button-primary-fill)" : "transparent",
+        color: active ? "var(--dsw-alias-label-primary-foreground)" : "var(--dsw-alias-label-secondary)",
+        fontSize: "13px", fontWeight: active ? 600 : 500, cursor: "pointer", whiteSpace: "nowrap",
+      }),
+      segmented: { display: "inline-flex", gap: "2px", padding: "2px", borderRadius: "var(--dsw-radius-sm)", background: "var(--dsw-alias-bg-layer-1)", border: "1px solid var(--dsw-alias-border-l2)" },
+      segment: (active) => ({
+        padding: "3px 12px", borderRadius: "var(--dsw-radius-xs)", border: "1px solid transparent",
+        background: active ? "var(--dsw-alias-button-primary-fill)" : "transparent",
+        color: active ? "var(--dsw-alias-label-primary-foreground)" : "var(--dsw-alias-label-secondary)",
+        fontSize: "12px", fontWeight: active ? 600 : 400, cursor: "pointer", whiteSpace: "nowrap",
       }),
     };
 
@@ -362,6 +430,16 @@ window.__ModuleLoader__.load({
       return h("span", { style: { ...S.badge, ...tone } }, children);
     }
 
+    function Segmented({ value, onChange, items, ariaLabel }) {
+      return h("div", { style: S.segmented, role: "radiogroup", "aria-label": ariaLabel },
+        items.map((it) => h("button", {
+          key: it.value, type: "button", role: "radio",
+          "aria-checked": value === it.value ? "true" : "false",
+          style: S.segment(value === it.value),
+          onClick: () => onChange(it.value),
+        }, it.label)));
+    }
+
     /* ---------------------------------------------------------------- */
     /* settings page                                                     */
     /* ---------------------------------------------------------------- */
@@ -380,6 +458,7 @@ window.__ModuleLoader__.load({
         const [pending, setPending] = useState(null);
         const [busy, setBusy] = useState(false);
         const [filter, setFilter] = useState("");
+        const [tab, setTab] = useState("settings");
 
         const load = useCallback(async () => {
           setLoading(true);
@@ -512,6 +591,19 @@ window.__ModuleLoader__.load({
           h(SettingRow, { label: L("settings.orphanCleanupOnStart.label"), desc: L("settings.orphanCleanupOnStart.desc") },
             h(Switch, { checked: !!draft?.orphanCleanupOnStart, disabled: !draft || saving, ariaLabel: L("settings.orphanCleanupOnStart.label"), onChange: (v) => setDraftField("orphanCleanupOnStart", v) })),
           h("div", { style: { ...S.cardTitle, marginTop: "14px" } }, L("settings.copy")),
+          h(SettingRow, { label: L("settings.copyMode.label"), desc: L("settings.copyMode.desc") },
+            h(Segmented, {
+              value: draft?.copyMode === "file" ? "file" : "text",
+              ariaLabel: L("settings.copyMode.label"),
+              items: [{ value: "text", label: L("settings.copyMode.text") }, { value: "file", label: L("settings.copyMode.file") }],
+              onChange: (v) => setDraftField("copyMode", v),
+            })),
+          draft?.copyMode === "file" ? h(SettingRow, { label: L("settings.copySaveDir.label"), desc: L("settings.copySaveDir.desc") + " " + L("settings.copySaveDir.default", { value: data?.defaultCopyDir || "—" }) },
+            h(TextField, { value: draft?.copySaveDir ?? "", placeholder: L("settings.copySaveDir.placeholder"), width: "320px", onChange: (v) => setDraftField("copySaveDir", v) })) : null,
+          h(SettingRow, { label: L("settings.copyNoTruncate.label"), desc: L("settings.copyNoTruncate.desc") },
+            h(Switch, { checked: !!draft?.copyNoTruncate, disabled: !draft || saving, ariaLabel: L("settings.copyNoTruncate.label"), onChange: (v) => setDraftField("copyNoTruncate", v) })),
+          h(SettingRow, { label: L("settings.copyIncludeToolCalls.label"), desc: L("settings.copyIncludeToolCalls.desc") },
+            h(Switch, { checked: !!draft?.copyIncludeToolCalls, disabled: !draft || saving, ariaLabel: L("settings.copyIncludeToolCalls.label"), onChange: (v) => setDraftField("copyIncludeToolCalls", v) })),
           h(SettingRow, { label: L("settings.copyIncludeThinking.label"), desc: L("settings.copyIncludeThinking.desc") },
             h(Switch, { checked: !!draft?.copyIncludeThinking, disabled: !draft || saving, ariaLabel: L("settings.copyIncludeThinking.label"), onChange: (v) => setDraftField("copyIncludeThinking", v) })),
           h(SettingRow, { label: L("settings.copyMaxChars.label"), desc: L("settings.copyMaxChars.desc") },
@@ -628,12 +720,25 @@ window.__ModuleLoader__.load({
             h("button", { type: "button", style: { ...S.btnDanger, ...(busy ? S.btnDisabled : {}) }, disabled: busy, onClick: () => doDelete(pending) },
               busy ? L("conv.deleting") : L("conv.confirm.ok")))) : null;
 
+        /* ---- tab bar + page assembly ---- */
+        const tabBar = h("div", { style: S.tabBar, role: "tablist", "aria-label": L("tabs.label") },
+          h("button", {
+            key: "settings", type: "button", role: "tab",
+            "aria-selected": tab === "settings" ? "true" : "false",
+            style: S.tab(tab === "settings"), onClick: () => setTab("settings"),
+          }, L("settings.tab")),
+          h("button", {
+            key: "history", type: "button", role: "tab",
+            "aria-selected": tab === "history" ? "true" : "false",
+            style: S.tab(tab === "history"), onClick: () => setTab("history"),
+          }, L("conv.tab")));
+
         return h("div", { style: S.page },
           header,
+          tabBar,
           renderNotice(),
-          settingsCard,
-          conversationsCard,
-          confirmBar,
+          tab === "settings" ? settingsCard : conversationsCard,
+          tab === "history" ? confirmBar : null,
           data === null && loading ? h("div", { style: S.muted }, L("status.loading")) : null);
       };
     }
@@ -687,19 +792,23 @@ window.__ModuleLoader__.load({
         if (!sessionId) return;
         copying.set(sessionId);
         try {
-          const res = await fetch(API + "/transcript?sessionId=" + encodeURIComponent(sessionId), {
+          const res = await fetch(API + "/copy", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ sessionId }),
             signal: AbortSignal.timeout(120000),
           });
           if (!res.ok) {
             ctx.contextMenus.notify(L(res.status === 404 ? "menu.empty" : "menu.copyFailed"), false);
             return;
           }
-          const text = await res.text();
-          if (!text) { ctx.contextMenus.notify(L("menu.empty"), false); return; }
+          const result = await res.json();
+          const payload = result?.mode === "file" ? result.path : result?.text;
+          if (!payload) { ctx.contextMenus.notify(L("menu.empty"), false); return; }
           const clip = navigator?.clipboard;
           if (clip?.writeText === undefined) { ctx.contextMenus.notify(L("menu.clipboardUnavailable"), false); return; }
-          await clip.writeText(text);
-          ctx.contextMenus.notify(L("menu.copied"), true);
+          await clip.writeText(payload);
+          ctx.contextMenus.notify(L(result?.mode === "file" ? "menu.copiedFile" : "menu.copied"), true);
         } catch {
           ctx.contextMenus.notify(L("menu.copyFailed"), false);
         } finally {

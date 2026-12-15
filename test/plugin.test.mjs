@@ -114,6 +114,24 @@ test('renderTranscript flags tool errors', () => {
   assert.match(out, /\[tool-result pwsh\] \(error\)/)
 })
 
+test('renderTranscript drops tool calls and results when includeToolCalls:false', () => {
+  const events = [
+    userMsg(1, 'do it'),
+    assistantMsg(2, [{ type: 'tool-call', id: 'call_1', name: 'pwsh', arguments: '{"command":"ls"}' }, { type: 'text', text: 'done' }]),
+    toolResult(3, 'call_1', 'file.txt\nother.txt'),
+  ]
+  const out = renderTranscript(events, { sessionId: 's' }, { includeToolCalls: false })
+  assert.doesNotMatch(out, /\[tool-call\]/)
+  assert.doesNotMatch(out, /\[tool-result/)
+  assert.doesNotMatch(out, /file\.txt/)
+  assert.match(out, /\[user\] do it/)
+  assert.match(out, /\[assistant\] done/)
+  // default keeps them
+  const withTools = renderTranscript(events, { sessionId: 's' }, {})
+  assert.match(withTools, /\[tool-call\] pwsh/)
+  assert.match(withTools, /\[tool-result pwsh\]/)
+})
+
 test('renderTranscript shadows rewound events (flat sourceEventSeqs — hot path)', () => {
   const events = [
     userMsg(1, 'keep me'),
@@ -159,6 +177,19 @@ test('renderTranscript clips to maxChars', () => {
   const out = renderTranscript(events, { sessionId: 's' }, { maxChars: 120 })
   assert.ok(out.length <= 120 + 60, `len ${out.length}`) // clip() adds a truncation notice
   assert.match(out, /truncated/)
+})
+
+test('renderTranscript noTruncate bypasses every cap', () => {
+  const longText = 'y'.repeat(60000)
+  const events = [
+    userMsg(1, longText), // exceeds the 20000-char user cap
+    assistantMsg(2, [{ type: 'reasoning', text: longText }, { type: 'text', text: longText }]),
+  ]
+  const clipped = renderTranscript(events, { sessionId: 's' }, { maxChars: 1000 })
+  assert.match(clipped, /truncated/)
+  const full = renderTranscript(events, { sessionId: 's' }, { noTruncate: true, maxChars: 1000 })
+  assert.doesNotMatch(full, /truncated/)
+  assert.ok(full.length > 180000, `len ${full.length}`) // 3 × 60000 chars survive
 })
 
 test('renderTranscript derives title from session/title event', () => {
@@ -586,11 +617,12 @@ function makeCtx({ sessions = new Map() } = {}) {
   return { ctx, emit, logs, routes, disposers, dispose }
 }
 
-test('apply registers the four HTTP routes and a session/event watcher', () => {
+test('apply registers the five HTTP routes and a session/event watcher', () => {
   const { ctx, routes } = makeCtx()
   apply(ctx)
   const paths = routes.map((r) => r.path).sort()
   assert.deepEqual(paths, [
+    '/api/dsh-agy-help/v1/copy',
     '/api/dsh-agy-help/v1/delete',
     '/api/dsh-agy-help/v1/settings',
     '/api/dsh-agy-help/v1/state',
@@ -673,6 +705,140 @@ test('apply() settings route persists coerced settings', async () => {
     // persisted to disk
     const onDisk = JSON.parse(await readFile(join(home, 'agy-help', 'settings.json'), 'utf8'))
     assert.equal(onDisk.deleteOnRewind, false)
+  } finally {
+    if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('apply() settings route coerces the copy options', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'agyhelp-'))
+  const prev = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const { ctx, routes } = makeCtx()
+    apply(ctx)
+    const route = routes.find((r) => r.path.endsWith('/settings'))
+    const res = await route.fetch({
+      url: 'http://local/',
+      json: async () => ({
+        copyMode: 'file',
+        copySaveDir: '  C:\\transcripts  ',
+        copyNoTruncate: true,
+        copyIncludeToolCalls: false,
+        copyIncludeThinking: false,
+      }),
+    })
+    const s = (await res.json()).settings
+    assert.equal(s.copyMode, 'file')
+    assert.equal(s.copySaveDir, 'C:\\transcripts') // trimmed
+    assert.equal(s.copyNoTruncate, true)
+    assert.equal(s.copyIncludeToolCalls, false)
+    assert.equal(s.copyIncludeThinking, false)
+    // invalid copyMode falls back to the default
+    const bad = await route.fetch({ url: 'http://local/', json: async () => ({ copyMode: 'banana', copyNoTruncate: 'yes' }) })
+    const s2 = (await bad.json()).settings
+    assert.equal(s2.copyMode, 'text')
+    assert.equal(s2.copyNoTruncate, false)
+    assert.equal(s2.copyIncludeToolCalls, true)
+  } finally {
+    if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('apply() copy route returns text mode by default', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'agyhelp-'))
+  const prev = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const events = [userMsg(1, 'copy hello'), assistantMsg(2, [{ type: 'text', text: 'copy reply' }])]
+    const sessions = new Map([['session-copy', { id: 'session-copy', header: { cwd: 'M:\\copy' }, snapshotEvents: () => events }]])
+    const { ctx, routes } = makeCtx({ sessions })
+    apply(ctx)
+    const route = routes.find((r) => r.path.endsWith('/copy'))
+    const res = await route.fetch({ url: 'http://local/', json: async () => ({ sessionId: 'session-copy' }) })
+    assert.equal(res.status, 200)
+    const body = await res.json()
+    assert.equal(body.mode, 'text')
+    assert.match(body.text, /copy hello/)
+    assert.match(body.text, /copy reply/)
+  } finally {
+    if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('apply() copy route file mode saves the untruncated transcript to the configured dir', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'agyhelp-'))
+  const prev = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const longText = 'z'.repeat(60000) // exceeds the 20000-char per-user cap
+    const events = [userMsg(1, longText), assistantMsg(2, [{ type: 'text', text: 'tail reply' }])]
+    const sessions = new Map([['session-file', { id: 'session-file', header: { cwd: 'M:\\file' }, snapshotEvents: () => events }]])
+    const { ctx, routes } = makeCtx({ sessions })
+    apply(ctx)
+    const settingsRoute = routes.find((r) => r.path.endsWith('/settings'))
+    const outDir = join(home, 'out-transcripts')
+    await settingsRoute.fetch({ url: 'http://local/', json: async () => ({ copyMode: 'file', copySaveDir: outDir }) })
+    const route = routes.find((r) => r.path.endsWith('/copy'))
+    const res = await route.fetch({ url: 'http://local/', json: async () => ({ sessionId: 'session-file' }) })
+    assert.equal(res.status, 200)
+    const body = await res.json()
+    assert.equal(body.mode, 'file')
+    assert.ok(body.path.startsWith(outDir), body.path)
+    assert.ok(body.path.endsWith('.md'), body.path)
+    const saved = await readFile(body.path, 'utf8')
+    assert.doesNotMatch(saved, /truncated/) // file mode never truncates
+    assert.ok(saved.includes(longText), 'full 60000-char message survived')
+    assert.match(saved, /tail reply/)
+    // text mode with the same session WOULD truncate the long user message
+    await settingsRoute.fetch({ url: 'http://local/', json: async () => ({ copyMode: 'text', copySaveDir: outDir }) })
+    const textRes = await route.fetch({ url: 'http://local/', json: async () => ({ sessionId: 'session-file' }) })
+    const textBody = await textRes.json()
+    assert.equal(textBody.mode, 'text')
+    assert.match(textBody.text, /truncated/)
+  } finally {
+    if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('apply() copy route file mode falls back to the default dir', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'agyhelp-'))
+  const prev = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const events = [userMsg(1, 'default dir hello')]
+    const sessions = new Map([['session-def', { id: 'session-def', header: { cwd: 'M:\\def' }, snapshotEvents: () => events }]])
+    const { ctx, routes } = makeCtx({ sessions })
+    apply(ctx)
+    await routes.find((r) => r.path.endsWith('/settings')).fetch({ url: 'http://local/', json: async () => ({ copyMode: 'file' }) })
+    const res = await routes.find((r) => r.path.endsWith('/copy')).fetch({ url: 'http://local/', json: async () => ({ sessionId: 'session-def' }) })
+    const body = await res.json()
+    assert.equal(body.mode, 'file')
+    assert.ok(body.path.startsWith(join(home, 'agy-help', 'transcripts')), body.path)
+    const saved = await readFile(body.path, 'utf8')
+    assert.match(saved, /default dir hello/)
+  } finally {
+    if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('apply() copy route returns 400 for a missing sessionId and 404 for unknown', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'agyhelp-'))
+  const prev = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const { ctx, routes } = makeCtx()
+    apply(ctx)
+    const route = routes.find((r) => r.path.endsWith('/copy'))
+    const bad = await route.fetch({ url: 'http://local/', json: async () => ({}) })
+    assert.equal(bad.status, 400)
+    const missing = await route.fetch({ url: 'http://local/', json: async () => ({ sessionId: 'session-nope' }) })
+    assert.equal(missing.status, 404)
   } finally {
     if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
     await rm(home, { recursive: true, force: true })
