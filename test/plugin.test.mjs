@@ -197,6 +197,19 @@ test('renderTranscript uses a custom preamble and falls back when blank', () => 
   assert.match(def, /以下是另一个 AI 编码代理会话/)
 })
 
+test('renderTranscript includePreamble:false omits the preamble but keeps the body', () => {
+  const events = [userMsg(1, 'body hello'), assistantMsg(2, [{ type: 'text', text: 'body reply' }])]
+  const out = renderTranscript(events, { sessionId: 's' }, { includePreamble: false })
+  assert.doesNotMatch(out, /以下是另一个 AI 编码代理会话/)
+  assert.ok(out.startsWith('```conversation-history'))
+  assert.match(out, /\[user\] body hello/)
+  assert.match(out, /\[assistant\] body reply/)
+  assert.match(out, /```end-of-history```/)
+  // custom preamble is also omitted
+  const custom = renderTranscript(events, { sessionId: 's' }, { preamble: '自定义前缀', includePreamble: false })
+  assert.doesNotMatch(custom, /自定义前缀/)
+})
+
 test('renderTranscript derives title from session/title event', () => {
   const events = [
     { type: 'session/title', seq: 1, data: { title: 'My Task' } },
@@ -380,15 +393,16 @@ test('deleteConversationFiles removes db by filename match (+ sidecars, brain, a
   } finally { await rm(home, { recursive: true, force: true }) }
 })
 
-test('deleteConversationFiles skips locked conversations into failedIds', async () => {
+test('deleteConversationFiles removes stores despite stale presence locks', async () => {
   const home = await mkdtemp(join(tmpdir(), 'agyhelp-'))
   try {
     await seedConvDb(home, CONV_A)
     await mkdir(join(home, 'presence'), { recursive: true })
     await writeFile(join(home, 'presence', `${CONV_A}.lock`), '', 'utf8')
+    // agy leaves lock files behind after crashes/exits — they must NOT block deletion.
     const res = deleteConversationFiles([CONV_A], home, () => {})
-    assert.deepEqual(res.deletedIds, [])
-    assert.deepEqual(res.failedIds, [CONV_A])
+    assert.deepEqual(res.deletedIds, [CONV_A])
+    assert.deepEqual(res.failedIds, [])
   } finally { await rm(home, { recursive: true, force: true }) }
 })
 
@@ -730,6 +744,7 @@ test('apply() settings route coerces the copy options', async () => {
         copyMode: 'auto',
         copySaveDir: '  C:\\transcripts  ',
         copyAutoThresholdChars: 50000,
+        copyFilePreamble: 'clipboard',
         copyIncludeToolCalls: false,
         copyIncludeThinking: false,
         copyPreamble: '  我的自定义前缀  ',
@@ -739,17 +754,19 @@ test('apply() settings route coerces the copy options', async () => {
     assert.equal(s.copyMode, 'auto')
     assert.equal(s.copySaveDir, 'C:\\transcripts') // trimmed
     assert.equal(s.copyAutoThresholdChars, 50000)
+    assert.equal(s.copyFilePreamble, 'clipboard')
     assert.equal(s.copyIncludeToolCalls, false)
     assert.equal(s.copyIncludeThinking, false)
     assert.equal(s.copyPreamble, '我的自定义前缀') // trimmed
     // removed truncation settings no longer exist
     assert.equal('copyNoTruncate' in s, false)
     assert.equal('copyMaxChars' in s, false)
-    // invalid copyMode falls back to the default
-    const bad = await route.fetch({ url: 'http://local/', json: async () => ({ copyMode: 'banana', copyAutoThresholdChars: 'yes' }) })
+    // invalid copyMode / copyFilePreamble fall back to the defaults
+    const bad = await route.fetch({ url: 'http://local/', json: async () => ({ copyMode: 'banana', copyAutoThresholdChars: 'yes', copyFilePreamble: 'banana' }) })
     const s2 = (await bad.json()).settings
     assert.equal(s2.copyMode, 'text')
     assert.equal(s2.copyAutoThresholdChars, 100000)
+    assert.equal(s2.copyFilePreamble, 'file')
     assert.equal(s2.copyIncludeToolCalls, true)
   } finally {
     if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
@@ -883,6 +900,46 @@ test('apply() copy route file mode falls back to the default dir', async () => {
     assert.ok(body.path.startsWith(join(home, 'agy-help', 'transcripts')), body.path)
     const saved = await readFile(body.path, 'utf8')
     assert.match(saved, /default dir hello/)
+  } finally {
+    if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('apply() copy route file mode: preamble in file by default, clipboard option moves it out', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'agyhelp-'))
+  const prev = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const events = [userMsg(1, 'preamble placement hello')]
+    const sessions = new Map([['session-pp', { id: 'session-pp', header: { cwd: 'M:\\pp' }, snapshotEvents: () => events }]])
+    const { ctx, routes } = makeCtx({ sessions })
+    apply(ctx)
+    const settingsRoute = routes.find((r) => r.path.endsWith('/settings'))
+    const copyRoute = routes.find((r) => r.path.endsWith('/copy'))
+    const outDir = join(home, 'pp-out')
+    // default: preamble stays inside the saved file; clipboard payload is bare path
+    await settingsRoute.fetch({ url: 'http://local/', json: async () => ({ copyMode: 'file', copySaveDir: outDir }) })
+    const inFile = await (await copyRoute.fetch({ url: 'http://local/', json: async () => ({ sessionId: 'session-pp' }) })).json()
+    assert.equal(inFile.mode, 'file')
+    assert.equal(inFile.preamble, '')
+    const savedInFile = await readFile(inFile.path, 'utf8')
+    assert.match(savedInFile, /以下是另一个 AI 编码代理会话/)
+    assert.match(savedInFile, /preamble placement hello/)
+    // clipboard option: file omits the preamble; response carries it for the clipboard
+    await settingsRoute.fetch({ url: 'http://local/', json: async () => ({ copyMode: 'file', copySaveDir: outDir, copyFilePreamble: 'clipboard', copyPreamble: '参考历史如下。' }) })
+    const inClip = await (await copyRoute.fetch({ url: 'http://local/', json: async () => ({ sessionId: 'session-pp' }) })).json()
+    assert.equal(inClip.mode, 'file')
+    assert.equal(inClip.preamble, '参考历史如下。')
+    const savedInClip = await readFile(inClip.path, 'utf8')
+    assert.doesNotMatch(savedInClip, /参考历史如下/)
+    assert.doesNotMatch(savedInClip, /以下是另一个 AI 编码代理会话/)
+    assert.ok(savedInClip.startsWith('```conversation-history'))
+    assert.match(savedInClip, /preamble placement hello/)
+    // blank custom preamble falls back to the default in the clipboard payload
+    await settingsRoute.fetch({ url: 'http://local/', json: async () => ({ copyMode: 'file', copySaveDir: outDir, copyFilePreamble: 'clipboard', copyPreamble: '   ' }) })
+    const fallback = await (await copyRoute.fetch({ url: 'http://local/', json: async () => ({ sessionId: 'session-pp' }) })).json()
+    assert.match(fallback.preamble, /以下是另一个 AI 编码代理会话/)
   } finally {
     if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
     await rm(home, { recursive: true, force: true })

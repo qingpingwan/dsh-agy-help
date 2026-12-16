@@ -68,6 +68,10 @@ window.__ModuleLoader__.load({
       "settings.copySaveDir.desc": "文件/自动模式下对话历史文件的保存位置。留空则使用默认目录（下方显示）。",
       "settings.copySaveDir.placeholder": "例如 C:\\Users\\me\\Documents\\agy-history",
       "settings.copySaveDir.default": "默认目录：{value}",
+      "settings.copyFilePreamble.label": "文件模式的前缀位置",
+      "settings.copyFilePreamble.desc": "复制为文件时，历史前缀说明放在哪里。文件内：前缀写在保存的文档开头，剪贴板只有文件路径。剪贴板：剪贴板复制「前缀说明 + 文件路径」，文件本身不含前缀。",
+      "settings.copyFilePreamble.file": "文件内",
+      "settings.copyFilePreamble.clipboard": "剪贴板",
       "settings.copyIncludeToolCalls.label": "包含工具调用",
       "settings.copyIncludeToolCalls.desc": "复制的对话历史中保留工具调用（[tool-call]）与工具结果（[tool-result]）记录。",
       "settings.copyIncludeThinking.label": "包含思考过程",
@@ -96,7 +100,7 @@ window.__ModuleLoader__.load({
       "conv.tab": "对话历史",
       "settings.tab": "设置",
       "tabs.label": "Agy 助手页面切换",
-      "conv.subtitle": "按工作区目录分组；勾选后可批量删除。使用中的会话无法删除。",
+      "conv.subtitle": "按工作区目录分组；点击组标题展开/收起，勾选后可批量删除。",
       "conv.filter": "筛选标题 / 工作区 / ID…",
       "conv.empty": "没有保存的 agy 对话。",
       "conv.emptyFiltered": "没有匹配的对话。",
@@ -104,7 +108,6 @@ window.__ModuleLoader__.load({
       "conv.col.size": "大小",
       "conv.col.modified": "修改时间",
       "conv.bound": "已绑定",
-      "conv.locked": "使用中",
       "conv.deleteGroup": "删除本组",
       "conv.deleteSelected": "删除所选（{n}）",
       "conv.orphans": "未绑定对话：{n} 个",
@@ -119,10 +122,13 @@ window.__ModuleLoader__.load({
       "conv.deletePartial": "已删除 {n} 个对话，{failed} 个失败",
       "conv.deleteNone": "未能删除任何对话",
       "conv.deleteError": "删除失败：{msg}",
-      "conv.lockedSkipped": "{n} 个使用中的会话已被跳过",
       "conv.fallback": "CLI 不可用，已直接删除文件",
       "conv.loadFailed": "加载失败：{msg}",
       "conv.count": "{n} 个",
+      "conv.expand": "展开该工作区的对话",
+      "conv.collapse": "收起该工作区的对话",
+      "conv.expandAll": "全部展开",
+      "conv.collapseAll": "全部收起",
       "menu.copyHistory": "复制对话历史",
       "menu.copied": "对话历史已复制到剪贴板",
       "menu.copiedFile": "对话历史已保存为文件，文件路径已复制到剪贴板",
@@ -161,6 +167,10 @@ window.__ModuleLoader__.load({
       "settings.copySaveDir.desc": "Where file/auto mode saves transcripts. Leave empty to use the default directory shown below.",
       "settings.copySaveDir.placeholder": "e.g. C:\\Users\\me\\Documents\\agy-history",
       "settings.copySaveDir.default": "Default directory: {value}",
+      "settings.copyFilePreamble.label": "Preamble location (file mode)",
+      "settings.copyFilePreamble.desc": "Where the history preamble lives when copying as a file. In file: the preamble opens the saved document and the clipboard holds only the path. Clipboard: the clipboard holds preamble + file path, and the file itself omits the preamble.",
+      "settings.copyFilePreamble.file": "In file",
+      "settings.copyFilePreamble.clipboard": "Clipboard",
       "settings.copyIncludeToolCalls.label": "Include tool calls",
       "settings.copyIncludeToolCalls.desc": "Keep tool-call ([tool-call]) and tool-result ([tool-result]) records in the copied transcript.",
       "settings.copyIncludeThinking.label": "Include thinking blocks",
@@ -189,7 +199,7 @@ window.__ModuleLoader__.load({
       "conv.tab": "History",
       "settings.tab": "Settings",
       "tabs.label": "Agy Assistant page tabs",
-      "conv.subtitle": "Grouped by workspace directory; select rows to delete in bulk. Conversations in use cannot be deleted.",
+      "conv.subtitle": "Grouped by workspace directory; click a group header to expand/collapse, select rows to delete in bulk.",
       "conv.filter": "Filter by title / workspace / id…",
       "conv.empty": "No saved agy conversations.",
       "conv.emptyFiltered": "No matching conversations.",
@@ -197,7 +207,6 @@ window.__ModuleLoader__.load({
       "conv.col.size": "Size",
       "conv.col.modified": "Modified",
       "conv.bound": "bound",
-      "conv.locked": "in use",
       "conv.deleteGroup": "Delete group",
       "conv.deleteSelected": "Delete selected ({n})",
       "conv.orphans": "Unbound conversations: {n}",
@@ -212,10 +221,13 @@ window.__ModuleLoader__.load({
       "conv.deletePartial": "Deleted {n}, {failed} failed",
       "conv.deleteNone": "No conversation could be deleted",
       "conv.deleteError": "Delete failed: {msg}",
-      "conv.lockedSkipped": "{n} in-use conversation(s) skipped",
       "conv.fallback": "CLI unavailable — files removed directly",
       "conv.loadFailed": "Load failed: {msg}",
       "conv.count": "{n}",
+      "conv.expand": "Expand this workspace's conversations",
+      "conv.collapse": "Collapse this workspace's conversations",
+      "conv.expandAll": "Expand all",
+      "conv.collapseAll": "Collapse all",
       "menu.copyHistory": "Copy conversation history",
       "menu.copied": "Conversation history copied to clipboard",
       "menu.copiedFile": "Conversation history saved to a file; its path was copied to the clipboard",
@@ -304,6 +316,13 @@ window.__ModuleLoader__.load({
         h("path", { d: "M20 5v6h-6" }));
     }
 
+    function ChevronIcon({ open }) {
+      return h("svg", {
+        viewBox: "0 0 24 24", width: 14, height: 14, ...svgBase,
+        style: { transform: open ? "rotate(90deg)" : "none", transition: "transform 120ms ease", flex: "0 0 auto" },
+      }, h("path", { d: "M9 6l6 6-6 6" }));
+    }
+
     function SectionIcon(props) {
       const size = Number(props?.size) > 0 ? Number(props.size) : 16;
       return h("svg", { viewBox: "0 0 24 24", width: size, height: size, ...svgBase },
@@ -345,9 +364,15 @@ window.__ModuleLoader__.load({
       settingRow: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", padding: "8px 0", borderTop: "1px solid var(--dsw-alias-border-l1)" },
       settingLabel: { fontSize: "13px", fontWeight: 500, color: "var(--dsw-alias-label-primary)" },
       settingDesc: { fontSize: "12px", color: "var(--dsw-alias-label-tertiary)", marginTop: "2px" },
-      tableHead: { display: "grid", gridTemplateColumns: "26px minmax(0,1fr) 84px 132px 30px", gap: "8px", alignItems: "center", padding: "4px", fontSize: "11px", fontWeight: 600, color: "var(--dsw-alias-label-tertiary)" },
-      row: { display: "grid", gridTemplateColumns: "26px minmax(0,1fr) 84px 132px 30px", gap: "8px", alignItems: "center", padding: "5px 4px", borderTop: "1px solid var(--dsw-alias-border-l1)" },
+      // Two-line conversation rows: title on line 1; bound badge / size /
+      // modified time on line 2 — nothing is squeezed onto one crowded line.
+      row: { display: "grid", gridTemplateColumns: "26px minmax(0,1fr) 30px", gridTemplateRows: "auto auto", columnGap: "8px", rowGap: "2px", alignItems: "center", padding: "6px 10px", borderTop: "1px solid var(--dsw-alias-border-l1)" },
       rowTitle: { fontSize: "13px", color: "var(--dsw-alias-label-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
+      rowMeta: { gridColumn: "2 / 3", gridRow: "2", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", fontSize: "11px", color: "var(--dsw-alias-label-tertiary)" },
+      groupCard: { border: "1px solid var(--dsw-alias-border-l1)", borderRadius: "var(--dsw-radius-md)", marginBottom: "8px", overflow: "hidden", background: "var(--dsw-alias-bg-layer-1)" },
+      workspaceHeader: { display: "flex", alignItems: "flex-start", gap: "8px", padding: "8px 10px", cursor: "pointer", userSelect: "none" },
+      workspaceMain: { flex: "1 1 auto", minWidth: 0, display: "flex", flexDirection: "column", gap: "3px" },
+      workspacePath: { fontFamily: "var(--dsw-font-markdown-code-font-family, ui-monospace, monospace)", fontSize: "12px", fontWeight: 600, color: "var(--dsw-alias-label-primary)", wordBreak: "break-all" },
       workspaceRow: { display: "flex", alignItems: "center", gap: "8px", padding: "8px 4px 4px", flexWrap: "wrap" },
       confirmBar: { position: "sticky", bottom: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", padding: "10px 14px", borderRadius: "var(--dsw-radius-md)", border: "1px solid var(--dsw-alias-state-warn-primary)", background: "var(--dsw-alias-bg-layer-3)", boxShadow: "var(--dsw-shadow-lv2)" },
       notice: (kind) => {
@@ -471,6 +496,7 @@ window.__ModuleLoader__.load({
         const [busy, setBusy] = useState(false);
         const [filter, setFilter] = useState("");
         const [tab, setTab] = useState("settings");
+        const [collapsed, setCollapsed] = useState({}); // workspace -> true when folded
 
         const load = useCallback(async () => {
           setLoading(true);
@@ -518,12 +544,10 @@ window.__ModuleLoader__.load({
             const res = await postJson(API + "/delete", { ids }, 330000);
             const deleted = Array.isArray(res?.deletedIds) ? res.deletedIds.length : 0;
             const failed = Array.isArray(res?.failedIds) ? res.failedIds.length : 0;
-            const locked = Array.isArray(res?.lockedIds) ? res.lockedIds.length : 0;
             let text; let kind = "success";
             if (deleted > 0 && failed === 0) text = L("conv.deleted", { n: deleted });
             else if (deleted > 0) { text = L("conv.deletePartial", { n: deleted, failed }); kind = "warn"; }
             else { text = L("conv.deleteNone"); kind = "error"; }
-            if (locked > 0) text += " · " + L("conv.lockedSkipped", { n: locked });
             if (res?.fallback) text += " · " + L("conv.fallback");
             setNotice({ kind, text });
             setSelected((sel) => {
@@ -565,9 +589,17 @@ window.__ModuleLoader__.load({
         const selectedIds = Object.keys(selected).filter((id) => selected[id]);
         const totalShown = groups.reduce((n, g) => n + (g.conversations?.length ?? 0), 0);
 
-        const deletableOf = (convs) => (convs ?? []).filter((c) => c && !c.locked).map((c) => c.id);
+        const deletableOf = (convs) => (convs ?? []).filter(Boolean).map((c) => c.id);
 
         const toggle = (id, on) => setSelected((sel) => ({ ...sel, [id]: on }));
+
+        const toggleGroup = (ws) => setCollapsed((c) => ({ ...c, [ws]: !c[ws] }));
+        const expandAll = () => setCollapsed({});
+        const collapseAll = () => {
+          const next = {};
+          for (const g of (Array.isArray(data?.groups) ? data.groups : [])) next[g.workspace] = true;
+          setCollapsed(next);
+        };
 
         const renderNotice = () => {
           const items = [];
@@ -614,6 +646,13 @@ window.__ModuleLoader__.load({
             h(NumberField, { value: draft?.copyAutoThresholdChars, min: 1000, max: 100000000, width: "140px", onChange: (v) => setDraftField("copyAutoThresholdChars", v) })) : null,
           draft?.copyMode === "file" || draft?.copyMode === "auto" ? h(SettingRow, { label: L("settings.copySaveDir.label"), desc: L("settings.copySaveDir.desc") + " " + L("settings.copySaveDir.default", { value: data?.defaultCopyDir || "—" }) },
             h(TextField, { value: draft?.copySaveDir ?? "", placeholder: L("settings.copySaveDir.placeholder"), width: "320px", onChange: (v) => setDraftField("copySaveDir", v) })) : null,
+          draft?.copyMode === "file" || draft?.copyMode === "auto" ? h(SettingRow, { label: L("settings.copyFilePreamble.label"), desc: L("settings.copyFilePreamble.desc") },
+            h(Segmented, {
+              value: draft?.copyFilePreamble === "clipboard" ? "clipboard" : "file",
+              ariaLabel: L("settings.copyFilePreamble.label"),
+              items: [{ value: "file", label: L("settings.copyFilePreamble.file") }, { value: "clipboard", label: L("settings.copyFilePreamble.clipboard") }],
+              onChange: (v) => setDraftField("copyFilePreamble", v),
+            })) : null,
           h(SettingRow, { label: L("settings.copyIncludeToolCalls.label"), desc: L("settings.copyIncludeToolCalls.desc") },
             h(Switch, { checked: !!draft?.copyIncludeToolCalls, disabled: !draft || saving, ariaLabel: L("settings.copyIncludeToolCalls.label"), onChange: (v) => setDraftField("copyIncludeToolCalls", v) })),
           h(SettingRow, { label: L("settings.copyIncludeThinking.label"), desc: L("settings.copyIncludeThinking.desc") },
@@ -638,25 +677,24 @@ window.__ModuleLoader__.load({
             h("button", { type: "button", style: { ...S.btn, ...(saving ? S.btnDisabled : {}) }, disabled: saving || !draft, onClick: reset }, L("settings.reset")),
             h("button", { type: "button", style: { ...S.btnPrimary, ...(saving ? S.btnDisabled : {}) }, disabled: saving || !draft, onClick: save }, saving ? L("settings.saving") : L("settings.save"))));
 
-        /* ---- conversation rows ---- */
+        /* ---- conversation rows (two-line layout) ---- */
         const renderRow = (c) => {
           const checked = !!selected[c.id];
           return h("div", { key: c.id, style: S.row },
             h("input", {
-              type: "checkbox", checked, disabled: !!c.locked || busy,
+              type: "checkbox", checked, disabled: busy,
               "aria-label": c.title || c.id,
-              style: { accentColor: "var(--dsw-alias-brand-primary)", cursor: c.locked ? "default" : "pointer" },
+              style: { gridRow: "1 / span 2", alignSelf: "center", accentColor: "var(--dsw-alias-brand-primary)", cursor: busy ? "default" : "pointer" },
               onChange: (e) => toggle(c.id, e.target.checked),
             }),
-            h("div", { style: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 } },
-              h("span", { style: S.rowTitle, title: (c.title || "(untitled)") + "\n" + c.id }, c.title || "(untitled)"),
+            h("span", { style: { ...S.rowTitle, gridRow: "1" }, title: (c.title || "(untitled)") + "\n" + c.id }, c.title || "(untitled)"),
+            h("div", { style: S.rowMeta },
               c.bound ? h(Badge, { kind: "ok" }, L("conv.bound")) : null,
-              c.locked ? h(Badge, { kind: "warn" }, L("conv.locked")) : null),
-            h("span", { style: S.muted }, c.sizeText || "—"),
-            h("span", { style: S.muted }, c.modified || "—"),
-            c.locked ? h("span") : h("button", {
+              h("span", null, L("conv.col.size") + ": " + (c.sizeText || "—")),
+              h("span", null, L("conv.col.modified") + ": " + (c.modified || "—"))),
+            h("button", {
               type: "button", title: L("conv.confirm.ok"), disabled: busy,
-              style: { ...S.iconBtn, ...(busy ? S.btnDisabled : {}) },
+              style: { ...S.iconBtn, gridRow: "1 / span 2", alignSelf: "center", ...(busy ? S.btnDisabled : {}) },
               onClick: () => setPending([c.id]),
             }, h(TrashIcon)));
         };
@@ -665,12 +703,23 @@ window.__ModuleLoader__.load({
           const convs = g.conversations ?? [];
           const deletable = deletableOf(convs);
           const allChecked = deletable.length > 0 && deletable.every((id) => selected[id]);
-          return h("div", { key: g.workspace },
-            h("div", { style: S.workspaceRow },
+          const open = filter.trim() ? true : !collapsed[g.workspace];
+          const boundCount = convs.filter((c) => c && c.bound).length;
+          return h("div", { key: g.workspace, style: S.groupCard },
+            h("div", {
+              style: S.workspaceHeader,
+              role: "button", tabIndex: 0,
+              "aria-expanded": open ? "true" : "false",
+              title: L(open ? "conv.collapse" : "conv.expand"),
+              onClick: () => toggleGroup(g.workspace),
+              onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleGroup(g.workspace); } },
+            },
+              h("span", { style: { display: "inline-flex", alignItems: "center", paddingTop: "2px", color: "var(--dsw-alias-label-tertiary)" } }, h(ChevronIcon, { open })),
               h("input", {
                 type: "checkbox", checked: allChecked, disabled: busy || deletable.length === 0,
                 "aria-label": g.workspace,
-                style: { accentColor: "var(--dsw-alias-brand-primary)" },
+                style: { marginTop: "2px", accentColor: "var(--dsw-alias-brand-primary)", flex: "0 0 auto" },
+                onClick: (e) => e.stopPropagation(),
                 onChange: (e) => {
                   const on = e.target.checked;
                   setSelected((sel) => {
@@ -680,32 +729,33 @@ window.__ModuleLoader__.load({
                   });
                 },
               }),
-              h("span", { style: { ...S.mono, fontWeight: 600, color: "var(--dsw-alias-label-primary)", wordBreak: "break-all" } }, g.workspace),
-              h(Badge, { kind: "idle" }, L("conv.count", { n: convs.length })),
-              h("span", { style: { flex: "1 1 auto" } }),
+              h("div", { style: S.workspaceMain },
+                h("span", { style: S.workspacePath }, g.workspace),
+                h("div", { style: { display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" } },
+                  h(Badge, { kind: "idle" }, L("conv.count", { n: convs.length })),
+                  boundCount > 0 ? h(Badge, { kind: "ok" }, L("conv.bound") + " " + boundCount) : null)),
               h("button", {
                 type: "button", disabled: busy || deletable.length === 0,
-                style: { ...S.btnDanger, ...(busy || deletable.length === 0 ? S.btnDisabled : {}) },
-                onClick: () => setPending(deletable),
+                style: { ...S.btnDanger, flex: "0 0 auto", ...(busy || deletable.length === 0 ? S.btnDisabled : {}) },
+                onClick: (e) => { e.stopPropagation(); setPending(deletable); },
               }, h(TrashIcon), L("conv.deleteGroup"))),
-            h("div", { style: S.tableHead },
-              h("span"),
-              h("span", null, L("conv.col.title")),
-              h("span", null, L("conv.col.size")),
-              h("span", null, L("conv.col.modified")),
-              h("span")),
-            convs.map(renderRow));
+            open ? h("div", { style: { paddingBottom: "2px" } }, convs.map(renderRow)) : null);
         };
 
         const conversationsCard = h("div", { style: S.card },
           h("div", { style: S.cardHead },
             h("div", { style: S.cardTitle }, L("conv.title")),
-            h("div", { style: { display: "flex", gap: "8px", alignItems: "center" } },
+            h("div", { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } },
               h("input", {
                 type: "text", value: filter, placeholder: L("conv.filter"),
                 onChange: (e) => setFilter(e.target.value),
                 style: { ...S.input, width: "220px" },
               }),
+              h("button", {
+                type: "button", disabled: busy || groups.length === 0,
+                style: { ...S.btn, ...(busy || groups.length === 0 ? S.btnDisabled : {}) },
+                onClick: () => { groups.every((g) => collapsed[g.workspace]) ? expandAll() : collapseAll(); },
+              }, groups.length > 0 && groups.every((g) => collapsed[g.workspace]) ? L("conv.expandAll") : L("conv.collapseAll")),
               h("button", {
                 type: "button", disabled: busy || selectedIds.length === 0,
                 style: { ...S.btnDanger, ...(busy || selectedIds.length === 0 ? S.btnDisabled : {}) },
@@ -818,7 +868,13 @@ window.__ModuleLoader__.load({
             return;
           }
           const result = await res.json();
-          const payload = result?.mode === "file" ? result.path : result?.text;
+          // File mode: clipboard gets the path — or, when the preamble lives
+          // in the clipboard (copyFilePreamble:'clipboard'), preamble + path.
+          const payload = result?.mode === "file"
+            ? (typeof result?.preamble === "string" && result.preamble.trim()
+              ? result.preamble.trim() + "\n\n" + result.path
+              : result.path)
+            : result?.text;
           if (!payload) { ctx.contextMenus.notify(L("menu.empty"), false); return; }
           const clip = navigator?.clipboard;
           if (clip?.writeText === undefined) { ctx.contextMenus.notify(L("menu.clipboardUnavailable"), false); return; }

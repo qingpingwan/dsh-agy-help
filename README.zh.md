@@ -64,7 +64,10 @@ agy 对话存储会在磁盘上无限堆积。
   条目回退为直接存储扫描：按文件名或 `trajectory_meta.cascade_id` 匹配，
   连同 `-wal`/`-shm` 侧文件、`brain/<id>/`、`annotations/<id>.pbtxt` 一并
   移除，并修剪元数据缓存。
-- 活跃对话（持有 `presence/<id>.lock`）永远不会被删除。
+- **不再依据 `presence/<id>.lock` 文件判断「使用中」**：agy 在崩溃甚至正常
+  退出后会遗留过期的锁文件，锁文件存在并不代表对话正在运行。是否真正活跃
+  由 agy CLI 自己的实时守卫把关；直接删除时若文件确实被占用，删除会自然
+  失败并计入失败列表。
 - 下一次 agy 轮次将开启**全新对话**，agy-link 的历史转移会把回退后的
   DSH 表面喂给它。
 
@@ -73,9 +76,13 @@ agy 对话存储会在磁盘上无限堆积。
 
 - **设置** —— 下方全部插件设置项（含复制选项）。
 - **对话历史** —— **按工作区目录分组列出所有已保存的 agy 对话**：
-  - 单条删除与勾选批量删除，
+  - 每个工作区是一张可**展开/收起**的卡片（点击组标题即可，另有「全部展开 /
+    全部收起」按钮）；筛选时自动展开匹配组，
+  - 每条对话占两行：第一行标题，第二行「已绑定」徽章 + 大小 + 修改时间，
+    不再把信息挤在同一行，
+  - 单条删除、组内全选删除、勾选批量删除，
   - **孤儿**清理条：不再绑定任何 DSH 会话的存储可一键删除，
-  - 已绑定 / 已锁定徽章、工作区过滤、手动刷新。
+  - 工作区过滤、手动刷新。
 
 所有按钮颜色均遵循官方设计令牌，浅色与深色模式下均可正常阅读。
 
@@ -88,6 +95,9 @@ agy 对话存储会在磁盘上无限堆积。
 - **文件（file）** —— 把转录保存为一个 Markdown 文件，存到 `copySaveDir`
   （默认 `~/.dsh/agy-help/transcripts/`），并把**文件路径**复制到剪贴板；
   这样即使是超大会话，也能以文件引用的形式交给其它 agent。
+  前缀说明的位置由 `copyFilePreamble` 决定：
+  - `file`（默认）：前缀写在保存文件的开头，剪贴板只有文件路径；
+  - `clipboard`：剪贴板复制「前缀说明 + 文件路径」，文件本身不含前缀。
 - **自动（auto）** —— 转录超过 `copyAutoThresholdChars` 个字符时用文件，
   否则用文本。
 
@@ -121,6 +131,7 @@ JSONL/zstd 会话日志。
 | `copyMode` | `'text'` | `text` 复制转录文本；`file` 保存为文件并复制路径；`auto` 超过 `copyAutoThresholdChars` 用文件，否则用文本。 |
 | `copySaveDir` | `''` | 文件/自动模式的保存目录；留空 = `~/.dsh/agy-help/transcripts/`。 |
 | `copyAutoThresholdChars` | `100000` | 自动模式阈值（1000–100000000）：超过该字符数的转录存为文件。 |
+| `copyFilePreamble` | `'file'` | 文件模式下前缀说明的位置：`file` 写在文件开头（剪贴板只有路径）；`clipboard` 剪贴板复制前缀+路径（文件不含前缀）。 |
 | `copyIncludeToolCalls` | `true` | 包含 `[tool-call]` / `[tool-result]` 记录。 |
 | `copyIncludeThinking` | `true` | 复制的转录中包含 `<thinking>` 块。 |
 | `copyPreamble` | 默认说明句 | 每份复制的转录最前面附加的那段话；留空回退到默认。 |
@@ -134,7 +145,7 @@ JSONL/zstd 会话日志。
 | GET | `/api/dsh-agy-help/v1/state` | 设置 + 按工作区分组的对话 + 孤儿列表 + `defaultCopyDir`。 |
 | POST | `/api/dsh-agy-help/v1/settings` | 持久化（钳制后的）设置。 |
 | POST | `/api/dsh-agy-help/v1/delete` | 按 `{ids:[…]}` 删除对话（先修剪绑定/分叉）。 |
-| POST | `/api/dsh-agy-help/v1/copy` | `{sessionId}` → 按 `copyMode` 返回 `{mode:'text',text,chars}` 或 `{mode:'file',path,chars}`（auto 按 `copyAutoThresholdChars` 切换）。 |
+| POST | `/api/dsh-agy-help/v1/copy` | `{sessionId}` → 按 `copyMode` 返回 `{mode:'text',text,chars}` 或 `{mode:'file',path,chars,preamble}`（auto 按 `copyAutoThresholdChars` 切换；`copyFilePreamble:'clipboard'` 时 `preamble` 非空、文件不含前缀）。 |
 | GET | `/api/dsh-agy-help/v1/transcript?sessionId=…` | 渲染后的转录 prompt（text/plain），遵循复制设置。 |
 
 ## 本地开发安装

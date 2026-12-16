@@ -69,7 +69,11 @@ on disk forever.
   direct store scan that matches by filename or `trajectory_meta.cascade_id`,
   removes `-wal`/`-shm` sidecars plus the `brain/<id>/` and
   `annotations/<id>.pbtxt` footprints, and prunes the metadata caches.
-- Active conversations (a `presence/<id>.lock` is held) are never deleted.
+- **No more lock-file-based "in use" marking**: agy leaves stale
+  `presence/<id>.lock` files behind after crashes and even normal exits, so a
+  lock file's existence does not mean a conversation is running. Liveness is
+  enforced by the agy CLI's own live guards; on direct deletion a genuinely
+  busy file simply fails to delete and lands in the failed list.
 - The next agy turn then starts a **fresh conversation**, and agy-link's history
   transfer feeds it the post-rewind DSH surface.
 
@@ -79,9 +83,14 @@ The page has **two tabs** at the top:
 - **设置 (Settings)** — all plugin settings below, including the copy options.
 - **对话历史 (History)** — lists **every saved agy conversation grouped by
   workspace directory**, with:
-  - per-conversation and bulk (checkbox) deletion,
+  - each workspace rendered as an **expandable / collapsible card** (click the
+    group header; an "expand all / collapse all" button toggles every group),
+    auto-expanded while filtering,
+  - a **two-line layout per conversation**: title on line one, then the bound
+    badge + size + modified time on line two — nothing crammed into one row,
+  - per-conversation, per-group, and bulk (checkbox) deletion,
   - an **orphans** bar for stores no longer bound to any DSH session,
-  - bound / locked badges, a workspace filter, and a manual refresh.
+  - a workspace filter and a manual refresh.
 
 All button colors follow the official design tokens, so everything stays
 readable in both light and dark mode.
@@ -96,7 +105,11 @@ paste into any other agent as reference context. Three copy modes
 - **file** — saves the transcript to a Markdown file under `copySaveDir`
   (default `~/.dsh/agy-help/transcripts/`) and copies the **file path** to the
   clipboard, so even huge sessions can be handed to another agent as a file
-  reference.
+  reference. Where the preamble lives is controlled by `copyFilePreamble`:
+  - `file` (default): the preamble is written at the top of the saved file;
+    the clipboard carries only the path.
+  - `clipboard`: the clipboard carries **preamble + file path**; the file
+    itself contains no preamble.
 - **auto** — picks file when the rendered transcript exceeds
   `copyAutoThresholdChars` characters, otherwise text.
 
@@ -131,6 +144,7 @@ Stored at `~/.dsh/agy-help/settings.json`; editable from the settings page.
 | `copyMode` | `'text'` | `text` copies the transcript text; `file` saves it to a file and copies the path; `auto` uses a file above `copyAutoThresholdChars`, else text. |
 | `copySaveDir` | `''` | File/auto-mode save directory; empty = `~/.dsh/agy-help/transcripts/`. |
 | `copyAutoThresholdChars` | `100000` | Auto-mode threshold (1000–100000000): longer transcripts go to a file. |
+| `copyFilePreamble` | `'file'` | File-mode preamble placement: `file` writes it into the saved file (clipboard = path only); `clipboard` copies preamble + path (file has no preamble). |
 | `copyIncludeToolCalls` | `true` | Include `[tool-call]` / `[tool-result]` records. |
 | `copyIncludeThinking` | `true` | Include `<thinking>` blocks in the copied transcript. |
 | `copyPreamble` | default sentence | The sentence prepended to every copied transcript; blank falls back to the default. |
@@ -144,7 +158,7 @@ Stored at `~/.dsh/agy-help/settings.json`; editable from the settings page.
 | GET | `/api/dsh-agy-help/v1/state` | Settings + workspace-grouped conversations + orphans + `defaultCopyDir`. |
 | POST | `/api/dsh-agy-help/v1/settings` | Persist coerced settings. |
 | POST | `/api/dsh-agy-help/v1/delete` | Delete conversations by `{ids:[…]}` (prunes bindings/forks first). |
-| POST | `/api/dsh-agy-help/v1/copy` | `{sessionId}` → `{mode:'text',text,chars}` or `{mode:'file',path,chars}` per `copyMode` (auto switches on `copyAutoThresholdChars`). |
+| POST | `/api/dsh-agy-help/v1/copy` | `{sessionId}` → `{mode:'text',text,chars}` or `{mode:'file',path,chars,preamble}` per `copyMode` (auto switches on `copyAutoThresholdChars`; with `copyFilePreamble:'clipboard'` the `preamble` field is non-empty and the file omits it). |
 | GET | `/api/dsh-agy-help/v1/transcript?sessionId=…` | Rendered transcript prompt (text/plain), honors copy settings. |
 
 ## Install from a local checkout (development)

@@ -257,6 +257,12 @@ export async function listConversations(bin, timeoutMs) {
  * brain/ + annotations/ footprints and prunes the metadata caches.
  * `home` may be a string or an array of agy data roots.
  * Returns `{ deletedIds, failedIds, removedFiles, fallback, lockedIds }`.
+ *
+ * NOTE: agy leaves STALE `presence/<id>.lock` files behind after crashes and
+ * normal exits (verified: day-old locks with no agy process running). We do
+ * NOT pre-filter on lock-file existence — the CLI applies its own live guard,
+ * and the fallback removes the store files directly. `lockedIds` is kept in
+ * the return shape for API compatibility but is always empty now.
  */
 export async function deleteConversations(ids, opts) {
   const { bin, home, timeoutMs, log } = opts;
@@ -264,14 +270,7 @@ export async function deleteConversations(ids, opts) {
   if (unique.length === 0) return { deletedIds: [], failedIds: [], removedFiles: [], fallback: false, lockedIds: [] };
   const roots = (Array.isArray(home) ? home : [home]).filter(Boolean);
 
-  // Never delete conversations agy itself marks active (presence lock).
-  const lockedIds = unique.filter((id) => roots.some((root) => isConversationLocked(root, id)));
   let targets = unique;
-  if (lockedIds.length > 0) {
-    log?.(`skipping ${lockedIds.length} active conversation(s) (presence lock held)`);
-    targets = unique.filter((id) => !lockedIds.includes(id));
-    if (targets.length === 0) return { deletedIds: [], failedIds: lockedIds, removedFiles: [], fallback: false, lockedIds };
-  }
 
   // 1) CLI path.
   if (bin) {
@@ -287,7 +286,7 @@ export async function deleteConversations(ids, opts) {
         log?.(`deleted via CLI: ${deletedIds.length} conversation(s)`);
         for (const root of roots) pruneCaches(root, deletedIds, log); // agy leaves metadata-cache entries behind
       }
-      if (failedIds.length === 0) return { deletedIds, failedIds: lockedIds, removedFiles: [], fallback: false, lockedIds };
+      if (failedIds.length === 0) return { deletedIds, failedIds: [], removedFiles: [], fallback: false, lockedIds: [] };
       targets = failedIds;
     } else {
       log?.(`conversations clean failed (${run.error?.message ?? run.stderr?.slice(0, 200) ?? `code ${run.code}`}) — falling back to store scan`);
@@ -297,7 +296,7 @@ export async function deleteConversations(ids, opts) {
   // 2) Fallback: direct store-file removal with cascade_id matching.
   const result = deleteConversationFiles(targets, roots, log);
   for (const root of roots) pruneCaches(root, result.deletedIds, log);
-  return { ...result, failedIds: [...result.failedIds, ...lockedIds], fallback: true, lockedIds };
+  return { ...result, failedIds: result.failedIds, fallback: true, lockedIds: [] };
 }
 
 /* ------------------------------------------------------------------ */
@@ -379,10 +378,15 @@ export function workspaceFor(id, bindings, metadata, history, stateDir) {
 }
 
 /* ------------------------------------------------------------------ */
-/* presence guard + full-footprint fallback deletion                   */
+/* full-footprint fallback deletion                                    */
 /* ------------------------------------------------------------------ */
 
-/** True when `<home>/presence/<id>.lock` exists (agy marks the conversation active; its own clean refuses to delete). */
+/**
+ * True when `<home>/presence/<id>.lock` exists. INFORMATIONAL ONLY: agy
+ * leaves these lock files behind after crashes and even normal exits, so
+ * existence does NOT prove the conversation is running — never use it to
+ * block deletion or render an "in use" badge.
+ */
 export function isConversationLocked(home, id) {
   try { return existsSync(join(home, 'presence', `${id}.lock`)); } catch { return false; }
 }
@@ -392,8 +396,11 @@ export function isConversationLocked(home, id) {
  * a `<id>.db` match is used when present; otherwise each db is opened
  * read-only and `trajectory_meta.cascade_id` is checked. All matching files
  * (plus -wal/-shm sidecars), the brain/<id>/ dir and annotations/<id>.pbtxt
- * are removed; cache entries are pruned afterwards. Locked conversations
- * (presence/<id>.lock) are skipped — matches agy's own anyLockHeld guard.
+ * are removed; cache entries are pruned afterwards.
+ * Stale presence/<id>.lock files are NOT a guard: agy leaves them behind after
+ * crashes/exits, so existence does not mean the conversation is running. A
+ * genuinely live conversation would fail the file removal itself (EBUSY) and
+ * land in failedIds naturally.
  * `home` may be a string (single root) or an array of roots.
  */
 export function deleteConversationFiles(ids, home, log) {
@@ -412,15 +419,6 @@ export function deleteConversationFiles(ids, home, log) {
     const dir = join(root, 'conversations');
     let files = [];
     try { files = readdirSync(dir).filter((n) => n.endsWith('.db')); } catch { files = []; }
-
-    // Skip locked (active) conversations entirely.
-    for (const id of [...remaining]) {
-      if (isConversationLocked(root, id)) {
-        log?.(`skipping ${id}: presence lock held (conversation active)`);
-        remaining.delete(id);
-        failedIds.push(id);
-      }
-    }
 
     // Cheap pass: filename === conversation id.
     for (const file of files) {
@@ -567,6 +565,7 @@ const DEFAULTS = Object.freeze({
   copyMode: 'text',
   copySaveDir: '',
   copyAutoThresholdChars: 100000,
+  copyFilePreamble: 'file',
   copyIncludeToolCalls: true,
   copyIncludeThinking: true,
   copyPreamble: DEFAULT_PREAMBLE,
@@ -584,6 +583,7 @@ function coerceSettings(raw) {
     if (raw.copyMode === 'text' || raw.copyMode === 'file' || raw.copyMode === 'auto') out.copyMode = raw.copyMode;
     if (typeof raw.copySaveDir === 'string') out.copySaveDir = raw.copySaveDir.trim();
     if (Number.isFinite(raw.copyAutoThresholdChars)) out.copyAutoThresholdChars = Math.max(1000, Math.min(100000000, Math.trunc(raw.copyAutoThresholdChars)));
+    if (raw.copyFilePreamble === 'file' || raw.copyFilePreamble === 'clipboard') out.copyFilePreamble = raw.copyFilePreamble;
     if (typeof raw.copyIncludeToolCalls === 'boolean') out.copyIncludeToolCalls = raw.copyIncludeToolCalls;
     if (typeof raw.copyIncludeThinking === 'boolean') out.copyIncludeThinking = raw.copyIncludeThinking;
     if (typeof raw.copyPreamble === 'string') out.copyPreamble = raw.copyPreamble.trim().slice(0, 20000);
@@ -702,7 +702,9 @@ function sessionTitleOf(events) {
  * Render dsh session events into a portable prompt.
  * @param events - readonly SessionEvent[] or cold JSONL records.
  * @param meta - { sessionId, title, cwd }.
- * @param opts - { includeThinking, includeToolCalls, preamble }.
+ * @param opts - { includeThinking, includeToolCalls, preamble, includePreamble }.
+ *   includePreamble:false omits the leading instruction sentence (used when
+ *   the preamble travels in the clipboard instead of inside the saved file).
  * @returns prompt text — always the FULL transcript, never truncated.
  *
  * Rewind shadowing: each `dsh-rewind` marker carries `sourceEventSeqs`
@@ -714,6 +716,7 @@ function sessionTitleOf(events) {
 export function renderTranscript(events, meta, opts) {
   const includeThinking = opts?.includeThinking !== false;
   const includeToolCalls = opts?.includeToolCalls !== false;
+  const includePreamble = opts?.includePreamble !== false;
   const preamble = typeof opts?.preamble === 'string' && opts.preamble.trim() ? opts.preamble.trim() : DEFAULT_PREAMBLE;
   const all = events ?? [];
 
@@ -726,8 +729,10 @@ export function renderTranscript(events, meta, opts) {
 
   const title = meta?.title || sessionTitleOf(all);
   const lines = [];
-  lines.push(preamble);
-  lines.push('');
+  if (includePreamble) {
+    lines.push(preamble);
+    lines.push('');
+  }
   lines.push('```conversation-history');
   lines.push(`session: ${meta?.sessionId ?? 'unknown'}`);
   if (title) lines.push(`title: ${title}`);
@@ -1010,10 +1015,11 @@ export function apply(ctx) {
     const orphans = [];
     for (const row of rows) {
       const bound = boundIds.has(row.id);
-      const locked = homes.some((root) => isConversationLocked(root, row.id));
       const workspace = workspaceFor(row.id, bindings, metadata, history, dir) || '(unknown workspace)';
       const title = row.title && row.title !== '(untitled)' ? row.title : (metadata.get(row.id)?.title || row.title);
-      const item = { ...row, title, bound, locked, workspace };
+      // No `locked` flag: presence lock files go stale (agy leaves them behind
+      // after crashes/exits), so "in use" badges were false positives.
+      const item = { ...row, title, bound, workspace };
       if (!groups.has(workspace)) groups.set(workspace, []);
       groups.get(workspace).push(item);
       if (!bound) orphans.push({ id: row.id, title, sizeText: row.sizeText, modified: row.modified, workspace: workspace === '(unknown workspace)' ? '' : workspace });
@@ -1035,7 +1041,7 @@ export function apply(ctx) {
     };
   };
 
-  const buildTranscript = (sessionId) => {
+  const buildTranscript = (sessionId, opts = {}) => {
     const settings = readSettings();
     let events = null;
     let cwd = '';
@@ -1059,6 +1065,7 @@ export function apply(ctx) {
       includeThinking: settings.copyIncludeThinking,
       includeToolCalls: settings.copyIncludeToolCalls,
       preamble: settings.copyPreamble,
+      includePreamble: opts.includePreamble,
     });
   };
 
@@ -1144,6 +1151,9 @@ export function apply(ctx) {
     // Copy entry point: honors copyMode — text returns the prompt body, file
     // saves the transcript and returns its path for the clipboard, auto picks
     // file when the rendered transcript exceeds copyAutoThresholdChars.
+    // copyFilePreamble decides where the preamble lives in file mode:
+    //   'file'      → inside the saved document (clipboard = bare path)
+    //   'clipboard' → clipboard gets preamble + path; the file omits it.
     registerRoute('/api/dsh-agy-help/v1/copy', ['POST'], async (request) => {
       let raw = {};
       try { raw = await request.json(); } catch { /* empty */ }
@@ -1155,9 +1165,14 @@ export function apply(ctx) {
       const fileMode = settings.copyMode === 'file'
         || (settings.copyMode === 'auto' && text.length > settings.copyAutoThresholdChars);
       if (!fileMode) return json({ mode: 'text', text, chars: text.length });
+      const clipboardPreamble = settings.copyFilePreamble === 'clipboard';
+      const fileText = clipboardPreamble ? buildTranscript(sessionId, { includePreamble: false }) : text;
       try {
-        const path = saveTranscriptFile(sessionId, text);
-        return json({ mode: 'file', path, chars: text.length });
+        const path = saveTranscriptFile(sessionId, fileText);
+        const preamble = clipboardPreamble
+          ? (settings.copyPreamble.trim() ? settings.copyPreamble.trim() : DEFAULT_PREAMBLE)
+          : '';
+        return json({ mode: 'file', path, chars: fileText.length, preamble });
       } catch (e) {
         warn(`transcript file write failed for ${sessionId}: ${e?.message ?? e}`);
         return json({ error: `failed to save transcript file: ${e?.message ?? e}` }, 500);
